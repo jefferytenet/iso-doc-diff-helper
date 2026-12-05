@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ISO 文件修訂比對小幫手</title>
+<style>
+  :root { --main:#1f4e79; --add:#d4f4dd; --del:#fbd5d5; --bg:#f4f6f9; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Microsoft JhengHei",system-ui,sans-serif; background:var(--bg); color:#222; line-height:1.6; }
+  header { background:var(--main); color:#fff; padding:18px 24px; }
+  header h1 { margin:0; font-size:1.5rem; }
+  header p { margin:4px 0 0; opacity:.9; font-size:.95rem; }
+  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+  section { background:#fff; border-radius:8px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,.1); }
+  h2 { margin:0 0 10px; font-size:1.15rem; color:var(--main); border-left:4px solid var(--main); padding-left:8px; }
+  .help ol { margin:0; padding-left:20px; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin-bottom:12px; }
+  label { display:block; font-weight:bold; font-size:.9rem; margin-bottom:4px; }
+  input, textarea { width:100%; padding:8px; border:1px solid #bbb; border-radius:4px; font:inherit; }
+  textarea { font-family:Consolas,monospace; min-height:160px; resize:vertical; }
+  button { background:var(--main); color:#fff; border:0; border-radius:4px; padding:8px 16px; font:inherit; cursor:pointer; margin:4px 6px 4px 0; }
+  button.sub { background:#6c7a89; }
+  button.warn { background:#b5542b; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .msg { margin-top:8px; padding:8px 12px; border-radius:4px; display:none; }
+  .msg.err { background:#fde8e8; color:#9b1c1c; display:block; }
+  .msg.ok { background:#e3f6e8; color:#1b6b36; display:block; }
+  .msg.info { background:#e8f0fb; color:#1f4e79; display:block; }
+  .stats { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:10px; }
+  .stat { padding:6px 14px; border-radius:20px; font-weight:bold; background:#eee; }
+  .stat.a { background:var(--add); } .stat.d { background:var(--del); }
+  .diff { font-family:Consolas,monospace; font-size:.9rem; border:1px solid #ddd; border-radius:4px; max-height:380px; overflow:auto; }
+  .line { display:flex; white-space:pre-wrap; word-break:break-all; padding:1px 8px; }
+  .line .mark { width:20px; flex:none; font-weight:bold; }
+  .line.add { background:var(--add); } .line.del { background:var(--del); }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  th, td { border:1px solid #ddd; padding:6px 8px; text-align:left; vertical-align:top; }
+  th { background:#eef2f7; }
+  pre.letter { background:#fafafa; border:1px solid #ddd; padding:12px; border-radius:4px; white-space:pre-wrap; margin:0 0 8px; font-family:inherit; }
+  .hide { display:none; }
+  footer { text-align:center; color:#777; font-size:.85rem; padding:16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ISO 文件修訂比對小幫手</h1>
+  <p>貼上舊版與新版文字，自動標示差異、產生修訂紀錄與通知信，並保存歷史版本供回復。</p>
+</header>
+
+<main>
+  <section class="help">
+    <h2>使用說明</h2>
+    <ol>
+      <li>輸入文件名稱，貼上「舊版」與「新版」內容，按「開始比對」。</li>
+      <li>確認差異後，填寫修訂人與修訂原因，按「儲存為新版本」，系統會產生修訂紀錄與通知信。</li>
+      <li>在「版本歷史」可查看舊版內容，或一鍵回復（回復會新增一個版本，不會刪除歷史）。</li>
+    </ol>
+    <p style="margin:8px 0 0;font-size:.85rem;color:#666;">資料只存在你瀏覽器的 localStorage，不會上傳到任何地方。</p>
+  </section>
+
+  <section>
+    <h2>① 輸入表單</h2>
+    <div class="row">
+      <div><label for="docName">文件名稱 *</label><input id="docName" placeholder="例如：QP-07 文件管制程序"></div>
+      <div><label for="reviser">修訂人</label><input id="reviser" placeholder="例如：王小明"></div>
+      <div><label for="reason">修訂原因</label><input id="reason" placeholder="例如：配合法規更新"></div>
+    </div>
+    <div class="row">
+      <div><label for="oldText">舊版內容</label><textarea id="oldText" placeholder="貼上舊版文字（首次建立可留空）"></textarea></div>
+      <div><label for="newText">新版內容 *</label><textarea id="newText" placeholder="貼上新版文字"></textarea></div>
+    </div>
+    <button id="btnCompare">開始比對</button>
+    <button id="btnLoadLatest" class="sub">載入此文件最新版本當舊版</button>
+    <button id="btnSave" class="warn" disabled>儲存為新版本</button>
+    <button id="btnClear" class="sub">清空表單</button>
+    <div id="msg" class="msg"></div>
+  </section>
+
+  <section>
+    <h2>② 結果顯示：差異比對</h2>
+    <div id="stats" class="stats"><span class="stat">尚未比對</span></div>
+    <div id="diff" class="diff"><div class="line">（比對結果會顯示在這裡）</div></div>
+  </section>
+
+  <section id="outSection" class="hide">
+    <h2>③ 修訂紀錄與通知信</h2>
+    <pre id="letter" class="letter"></pre>
+    <button id="btnCopy" class="sub">複製通知信</button>
+  </section>
+
+  <section>
+    <h2>④ 版本歷史與回復</h2>
+    <div id="history">請先輸入文件名稱。</div>
+    <div id="viewBox" class="hide" style="margin-top:12px;">
+      <label>檢視的版本內容</label>
+      <pre id="viewContent" class="letter"></pre>
+    </div>
+  </section>
+</main>
+<footer>期末專案：AI 系統開發　|　純前端單一 HTML，無需登入與後端</footer>
+
+<script>
+/* ========== 核心邏輯（純函式，可獨立測試） ========== */
+
+// 將文字切成行；統一換行符號（CRLF/CR → LF），並忽略結尾單一換行
+function splitLines(text) {
+  if (text === null || text === undefined) return [];
+  var t = String(text).replace(/\r\n?/g, "\n");
+  if (t === "") return [];
+  if (t.charAt(t.length - 1) === "\n") t = t.slice(0, -1);
+  return t.split("\n");
+}
+
+var MAX_LINES = 3000;
+
+// 以 LCS（最長共同子序列）做逐行差異
+// 回傳 { ops:[{type:'same'|'add'|'del', text}], added, removed, same }
+function diffLines(oldText, newText) {
+  var a = splitLines(oldText), b = splitLines(newText);
+  if (a.length > MAX_LINES || b.length > MAX_LINES) {
+    throw new Error("內容超過 " + MAX_LINES + " 行，請分段比對");
+  }
+  var n = a.length, m = b.length, i, j;
+  var dp = [];
+  for (i = 0; i <= n; i++) { dp.push(new Array(m + 1).fill(0)); }
+  for (i = n - 1; i >= 0; i--) {
+    for (j = m - 1; j >= 0; j--) {
+      dp[i][j] = (a[i] === b[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  var ops = [], added = 0, removed = 0, same = 0;
+  i = 0; j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { ops.push({ type: "same", text: a[i] }); same++; i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push({ type: "del", text: a[i] }); removed++; i++; }
+    else { ops.push({ type: "add", text: b[j] }); added++; j++; }
+  }
+  while (i < n) { ops.push({ type: "del", text: a[i++] }); removed++; }
+  while (j < m) { ops.push({ type: "add", text: b[j++] }); added++; }
+  return { ops: ops, added: added, removed: removed, same: same, newTotal: m, oldTotal: n };
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function formatDate(d) {
+  function p(x) { return (x < 10 ? "0" : "") + x; }
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+
+// 產生通知信文字
+function buildLetter(info) {
+  var lines = [];
+  lines.push("主旨：【文件修訂通知】" + info.docName + " 已更新至 v" + info.version);
+  lines.push("");
+  lines.push("各位同仁好：");
+  lines.push("");
+  lines.push("「" + info.docName + "」已於 " + info.date + " 修訂為 v" + info.version + "，說明如下：");
+  lines.push("．修訂人：" + (info.reviser || "（未填）"));
+  lines.push("．修訂原因：" + (info.reason || "（未填）"));
+  lines.push("．變更摘要：新增 " + info.added + " 行、刪除 " + info.removed + " 行、未變更 " + info.same + " 行");
+  var adds = info.ops.filter(function (o) { return o.type === "add"; }).slice(0, 10);
+  var dels = info.ops.filter(function (o) { return o.type === "del"; }).slice(0, 10);
+  if (dels.length) { lines.push(""); lines.push("【刪除內容（最多列 10 行）】"); dels.forEach(function (o) { lines.push("－ " + o.text); }); }
+  if (adds.length) { lines.push(""); lines.push("【新增內容（最多列 10 行）】"); adds.forEach(function (o) { lines.push("＋ " + o.text); }); }
+  lines.push("");
+  lines.push("請各單位依新版文件執行，舊版請依文件管制程序回收。");
+  lines.push("");
+  lines.push("文件管制組 敬上");
+  return lines.join("\n");
+}
+
+// 版本儲存（localStorage）
+var STORE_KEY = "iso_doc_versions_v1";
+function loadStore() {
+  try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; }
+}
+function saveStore(s) {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); return true; } catch (e) { return false; }
+}
+function getVersions(docName) {
+  var s = loadStore();
+  return s[docName] || [];
+}
+function addVersion(docName, record) {
+  var s = loadStore();
+  var list = s[docName] || [];
+  record.version = list.length + 1;
+  list.push(record);
+  s[docName] = list;
+  if (!saveStore(s)) throw new Error("瀏覽器儲存空間不足或被停用，無法儲存");
+  return record;
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { splitLines: splitLines, diffLines: diffLines, buildLetter: buildLetter };
+}
+
+/* ========== 介面 ========== */
+if (typeof document !== "undefined") {
+  var $ = function (id) { return document.getElementById(id); };
+  var lastResult = null; // 最近一次比對結果
+
+  function showMsg(text, type) {
+    var el = $("msg");
+    el.textContent = text;
+    el.className = "msg " + type;
+  }
+
+  function currentDocName() { return $("docName").value.trim(); }
+
+  function renderDiff(r) {
+    $("stats").innerHTML =
+      '<span class="stat a">新增 ' + r.added + ' 行</span>' +
+      '<span class="stat d">刪除 ' + r.removed + ' 行</span>' +
+      '<span class="stat">未變更 ' + r.same + ' 行</span>' +
+      '<span class="stat">新版共 ' + r.newTotal + ' 行</span>';
+    if (r.ops.length === 0) { $("diff").innerHTML = '<div class="line">（兩邊皆為空白）</div>'; return; }
+    $("diff").innerHTML = r.ops.map(function (o) {
+      var mark = o.type === "add" ? "+" : o.type === "del" ? "−" : "";
+      return '<div class="line ' + (o.type === "same" ? "" : o.type) + '"><span class="mark">' + mark + '</span><span>' + (escapeHtml(o.text) || "&nbsp;") + '</span></div>';
+    }).join("");
+  }
+
+  function renderHistory() {
+    var name = currentDocName();
+    if (!name) { $("history").textContent = "請先輸入文件名稱。"; return; }
+    var list = getVersions(name);
+    if (!list.length) { $("history").textContent = "「" + name + "」尚無歷史版本。"; return; }
+    var rows = list.slice().reverse().map(function (v) {
+      return "<tr><td>v" + v.version + "</td><td>" + escapeHtml(v.date) + "</td><td>" + escapeHtml(v.reviser || "-") +
+        "</td><td>" + escapeHtml(v.reason || "-") + "</td><td>+" + v.added + " / −" + v.removed +
+        '</td><td><button class="sub" data-act="view" data-v="' + v.version + '">檢視</button>' +
+        '<button class="warn" data-act="restore" data-v="' + v.version + '">回復此版</button></td></tr>';
+    }).join("");
+    $("history").innerHTML = "<table><tr><th>版次</th><th>日期</th><th>修訂人</th><th>原因</th><th>變更(新增/刪除)</th><th>操作</th></tr>" + rows + "</table>";
+  }
+
+  $("btnCompare").onclick = function () {
+    $("outSection").className = "hide";
+    $("btnSave").disabled = true;
+    lastResult = null;
+    if (!currentDocName()) { showMsg("請輸入文件名稱", "err"); return; }
+    if ($("newText").value.trim() === "") { showMsg("新版內容不可空白", "err"); return; }
+    try {
+      lastResult = diffLines($("oldText").value, $("newText").value);
+    } catch (e) { showMsg(e.message, "err"); return; }
+    renderDiff(lastResult);
+    if (lastResult.added === 0 && lastResult.removed === 0) {
+      showMsg("兩版內容無差異，不需建立新版本", "info");
+      return;
+    }
+    $("btnSave").disabled = false;
+    var missing = [];
+    if (!$("reviser").value.trim()) missing.push("修訂人");
+    if (!$("reason").value.trim()) missing.push("修訂原因");
+    if (missing.length) showMsg("比對完成，建議填寫" + missing.join("與") + "後儲存為新版本", "ok");
+    else showMsg("比對完成，可儲存為新版本", "ok");
+  };
+
+  $("btnLoadLatest").onclick = function () {
+    var name = currentDocName();
+    if (!name) { showMsg("請先輸入文件名稱", "err"); return; }
+    var list = getVersions(name);
+    if (!list.length) { showMsg("「" + name + "」尚無歷史版本", "info"); return; }
+    $("oldText").value = list[list.length - 1].content;
+    showMsg("已載入 v" + list[list.length - 1].version + " 當舊版", "ok");
+  };
+
+  $("btnSave").onclick = function () {
+    if (!lastResult) { showMsg("請先執行比對", "err"); return; }
+    var name = currentDocName();
+    try {
+      var rec = addVersion(name, {
+        date: formatDate(new Date()),
+        reviser: $("reviser").value.trim(),
+        reason: $("reason").value.trim(),
+        content: $("newText").value,
+        added: lastResult.added, removed: lastResult.removed, same: lastResult.same
+      });
+      $("letter").textContent = buildLetter({
+        docName: name, version: rec.version, date: rec.date, reviser: rec.reviser, reason: rec.reason,
+        added: rec.added, removed: rec.removed, same: rec.same, ops: lastResult.ops
+      });
+      $("outSection").className = "";
+      $("btnSave").disabled = true;
+      $("reviser").value = "";
+      $("reason").value = "";
+      showMsg("已儲存為 v" + rec.version, "ok");
+      renderHistory();
+    } catch (e) { showMsg(e.message, "err"); }
+  };
+
+  $("btnCopy").onclick = function () {
+    var t = $("letter").textContent;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(t).then(function () { showMsg("通知信已複製", "ok"); },
+        function () { showMsg("複製失敗，請手動選取文字", "err"); });
+    } else { showMsg("此瀏覽器不支援自動複製，請手動選取文字", "err"); }
+  };
+
+  $("btnClear").onclick = function () {
+    ["docName", "reviser", "reason", "oldText", "newText"].forEach(function (id) { $(id).value = ""; });
+    $("stats").innerHTML = '<span class="stat">尚未比對</span>';
+    $("diff").innerHTML = '<div class="line">（比對結果會顯示在這裡）</div>';
+    $("outSection").className = "hide";
+    $("viewBox").className = "hide";
+    $("btnSave").disabled = true;
+    lastResult = null;
+    $("msg").className = "msg";
+    renderHistory();
+  };
+
+  $("docName").addEventListener("input", renderHistory);
+
+  $("history").addEventListener("click", function (e) {
+    var btn = e.target.closest("button");
+    if (!btn) return;
+    var name = currentDocName();
+    var list = getVersions(name);
+    var v = list.filter(function (x) { return x.version === Number(btn.getAttribute("data-v")); })[0];
+    if (!v) return;
+    if (btn.getAttribute("data-act") === "view") {
+      $("viewContent").textContent = v.content;
+      $("viewBox").className = "";
+    } else {
+      if (!confirm("確定要回復到 v" + v.version + "？（會新增一個版本，歷史不會被刪除）")) return;
+      var latest = list[list.length - 1];
+      var r = diffLines(latest.content, v.content);
+      var rec = addVersion(name, {
+        date: formatDate(new Date()), reviser: $("reviser").value.trim(),
+        reason: "回復至 v" + v.version, content: v.content,
+        added: r.added, removed: r.removed, same: r.same
+      });
+      $("newText").value = v.content;
+      $("reviser").value = "";
+      showMsg("已回復，目前為 v" + rec.version + "（內容同 v" + v.version + "）", "ok");
+      renderHistory();
+    }
+  });
+
+  renderHistory();
+}
+</script>
+</body>
+</html>
